@@ -58,6 +58,16 @@ local plugin = test.load({
     arch = "amd64",
     http = function(req)
         table.insert(requests, req.url)
+        if req.url:match("^https://github.com/.-/releases/download/") and not req.url:match("%.sha256$") then
+            assert(req.method == "HEAD", "archive probe must use HEAD: " .. tostring(req.method))
+        end
+        if req.url == SCALA3 .. "3.11.1/scala3-3.11.1.tar.gz" then
+            return nil, "network unavailable"
+        end
+        assert(
+            req.url ~= "https://scala-lang.org/files/archive/scala-2.10.4.tgz",
+            "must not probe scala-lang.org archive"
+        )
         return routes[req.url] or { status_code = 404, body = "Not Found" }
     end,
 })
@@ -83,8 +93,12 @@ local function expect_url(version, windows, url, label)
     return result
 end
 
-for _, version in ipairs({ "3.9", "2.13", "9.9.9" }) do
+for _, version in ipairs({ "3.9", "2.13", "2.10", "9.9.9" }) do
+    local before = #requests
     local ok, reason = install(version, false)
+    if version ~= "9.9.9" then
+        assert(#requests == before, version .. " must be refused before any request")
+    end
     assert(not ok, version .. " should not return a download URL")
     reason = tostring(reason)
     assert(reason:find(version, 1, true), reason)
@@ -92,9 +106,19 @@ for _, version in ipairs({ "3.9", "2.13", "9.9.9" }) do
     cases = cases + 1
 end
 
+-- A partial release must be rejected even if its hypothetical probe is inconclusive.
+routes[SCALA3 .. "3.9/scala3-3.9.tar.gz"] = { status_code = 503, body = "Service Unavailable" }
+local partial_ok, partial_reason = install("3.9", false)
+assert(not partial_ok and tostring(partial_reason):find("vfox search scala", 1, true), tostring(partial_reason))
+cases = cases + 1
+
 -- A failed probe should not prevent a download that vfox can try directly.
 local unavailable_probe = SCALA3 .. "3.10.1/scala3-3.10.1.tar.gz"
 routes[unavailable_probe] = { status_code = 503, body = "Service Unavailable" }
+
+routes[SCALA3 .. "3.12.1/scala3-3.12.1.tar.gz"] = { status_code = 403, body = "Forbidden" }
+expect_url("3.11.1", false, SCALA3 .. "3.11.1/scala3-3.11.1.tar.gz", "network error during probe")
+expect_url("3.12.1", false, SCALA3 .. "3.12.1/scala3-3.12.1.tar.gz", "forbidden probe")
 
 -- Scala 3.0.0 is tar.gz on GitHub, like the later releases.
 local result = expect_url("3.0.0", false, SCALA3 .. "3.0.0/scala3-3.0.0.tar.gz", "Scala 3.0.0")
