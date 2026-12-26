@@ -74,6 +74,7 @@ local function install(version, windows)
 end
 
 local function expect_url(version, windows, url, label)
+    routes[url] = routes[url] or { status_code = 200, body = "" }
     local ok, result = install(version, windows)
     assert(ok, label .. " failed: " .. tostring(result))
     assert(result.version == version, label .. " keeps the version")
@@ -81,6 +82,19 @@ local function expect_url(version, windows, url, label)
     cases = cases + 1
     return result
 end
+
+for _, version in ipairs({ "3.9", "2.13", "9.9.9" }) do
+    local ok, reason = install(version, false)
+    assert(not ok, version .. " should not return a download URL")
+    reason = tostring(reason)
+    assert(reason:find(version, 1, true), reason)
+    assert(reason:find("vfox search scala", 1, true), reason)
+    cases = cases + 1
+end
+
+-- A failed probe should not prevent a download that vfox can try directly.
+local unavailable_probe = SCALA3 .. "3.10.1/scala3-3.10.1.tar.gz"
+routes[unavailable_probe] = { status_code = 503, body = "Service Unavailable" }
 
 -- Scala 3.0.0 is tar.gz on GitHub, like the later releases.
 local result = expect_url("3.0.0", false, SCALA3 .. "3.0.0/scala3-3.0.0.tar.gz", "Scala 3.0.0")
