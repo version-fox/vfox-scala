@@ -6,6 +6,8 @@
 
 ## 未发布
 
+- 对 `3.9`、`2.10` 等不完整版本号，以及 GitHub 返回 404 的发行包，现在会提示找不到匹配版本并建议运行 `vfox search scala`。从 GitHub 安装前会发送 HEAD 请求检查下载地址。
+
 ## 0.1.2（2026-11-22）
 
 - `vfox install scala@3.0.0`，以及 `3.0.0-RC1` 等 Scala 3 候选版本，向 GitHub 请求了 Scala 3 并不发布的 `.tgz`，因此下载以 404 失败。现在改为 `.tar.gz`，在 Windows 上为 `.zip`。参见 [versions.md](versions.md#每个版本从哪里下载)。

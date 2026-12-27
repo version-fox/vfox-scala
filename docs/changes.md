@@ -6,6 +6,8 @@ What changed in each release, as a user notices it. GitHub's release pages list 
 
 ## Unreleased
 
+- Partial versions such as `3.9` and `2.10`, and GitHub release downloads that return 404, now report that no matching release was found and suggest `vfox search scala`. GitHub downloads are checked with a HEAD request before installation.
+
 ## 0.1.2 (2026-11-22)
 
 - `vfox install scala@3.0.0`, and the Scala 3 release candidates such as `3.0.0-RC1`, asked GitHub for a `.tgz` that Scala 3 does not publish, so the download failed with a 404. They are `.tar.gz` now, and `.zip` on Windows. See [versions.md](versions.md#where-a-version-is-downloaded-from).
