@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,9 +47,9 @@ const (
 const (
 	// Scala3Checksum has a SHA-256 file next to its download on GitHub, so vfox verifies it.
 	Scala3Checksum = "3.10.1"
-	// Scala3NoChecksum has no such file, so vfox installs it with a warning.
-	Scala3NoChecksum = "3.5.0"
-	// Scala2 comes from the scala repository on GitHub.
+	// Scala3ChecksumList publishes both archive digests in sha256sum.txt instead.
+	Scala3ChecksumList = "3.5.0"
+	// Scala2 publishes neither checksum file on GitHub.
 	Scala2 = "2.13.18"
 	// Scala2Archive is on scala-lang.org, and its archive is found on its download page.
 	Scala2Archive = "2.10.4"
@@ -359,8 +360,8 @@ func CheckRun(t *testing.T, s Session, version string) {
 		append([]string{"exec", spec, "--", "scala"}, run...)...)
 }
 
-// CheckInstallAndRun adds the plugin, installs Scala 3 with and without a
-// published checksum and Scala 2, and runs them.
+// CheckInstallAndRun installs Scala 3 with both forms of published checksum
+// and Scala 2 without one, then runs all three versions.
 func CheckInstallAndRun(t *testing.T, s Session) {
 	t.Helper()
 	vfoxStep(t, s, "add", false, []string{"successfully"},
@@ -369,11 +370,16 @@ func CheckInstallAndRun(t *testing.T, s Session) {
 		"info", "scala")
 	vfoxStep(t, s, "search", true, []string{Scala3Checksum, Scala2, "LTS"},
 		"search", "scala")
-	vfoxStep(t, s, "install with checksum", true, []string{"Verifying checksum", "success"},
-		"install", "scala@"+Scala3Checksum, "-y")
-	vfoxStep(t, s, "install without checksum", true, []string{"Checksum is not provided", "success"},
-		"install", "scala@"+Scala3NoChecksum, "-y")
-	vfoxStep(t, s, "install Scala 2", true, []string{"success"},
+	// vfox also prints "Verifying checksum ..." with an empty digest when it skips verification.
+	verified := regexp.MustCompile(`Verifying checksum [0-9a-f]{64}\b`)
+	for _, version := range []string{Scala3Checksum, Scala3ChecksumList} {
+		spec := "scala@" + version
+		out := vfoxStep(t, s, "install "+spec, true, []string{"success"}, "install", spec, "-y")
+		if !verified.MatchString(out) {
+			t.Fatalf("install %s: missing SHA-256 digest in verification output:\n%s", spec, tail(out))
+		}
+	}
+	vfoxStep(t, s, "install Scala 2", true, []string{"Checksum is not provided", "success"},
 		"install", "scala@"+Scala2, "-y")
 	out, err := s.UseGlobal("scala@" + Scala3Checksum)
 	if err != nil {
@@ -381,7 +387,7 @@ func CheckInstallAndRun(t *testing.T, s Session) {
 	}
 	Expect(t, "use --global", out, Scala3Checksum)
 	CheckRun(t, s, Scala3Checksum)
-	CheckRun(t, s, Scala3NoChecksum)
+	CheckRun(t, s, Scala3ChecksumList)
 	CheckRun(t, s, Scala2)
 }
 

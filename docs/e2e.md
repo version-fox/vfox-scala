@@ -19,9 +19,9 @@ Each suite has two groups, and the groups share one flow of checks (`common.Chec
 
 1. `vfox info scala` prints the note that links to the README.
 2. `vfox search scala` lists 3.10.1, 2.13.18 and an `LTS` release.
-3. `vfox install scala@3.10.1` prints `Verifying checksum` and installs. The release has a `.sha256` file on GitHub.
-4. `vfox install scala@3.5.0` prints `Checksum is not provided` and installs. The release has none.
-5. `vfox install scala@2.13.18` installs from GitHub.
+3. `vfox install scala@3.10.1` prints `Verifying checksum` followed by a SHA-256 digest and installs. The digest comes from the archive's `.sha256` file.
+4. `vfox install scala@3.5.0` also prints the digest and installs. This release lists both archives in `sha256sum.txt`.
+5. `vfox install scala@2.13.18` prints `Checksum is not provided` and installs from GitHub. This release publishes neither file.
 6. `vfox use --global scala@3.10.1` in a shell where `vfox activate` has run, followed by `vfox env`, makes `scala -version` report 3.10.1. This is the path a user's shell takes. On Linux the shell is bash; on Windows it is PowerShell.
 7. For each of the three versions, `vfox exec scala@<version> -- scalac -version` and a small program compiled with `scalac` and run with `scala` print their output.
 
