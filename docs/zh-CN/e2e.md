@@ -19,9 +19,9 @@
 
 1. `vfox info scala` 打印指向 README 的说明。
 2. `vfox search scala` 列出 3.10.1、2.13.18 以及一个 `LTS` 发行版。
-3. `vfox install scala@3.10.1` 打印 `Verifying checksum` 并完成安装。该发行版在 GitHub 上有 `.sha256` 文件。
-4. `vfox install scala@3.5.0` 打印 `Checksum is not provided` 并完成安装。该发行版没有此文件。
-5. `vfox install scala@2.13.18` 从 GitHub 安装。
+3. `vfox install scala@3.10.1` 在 `Verifying checksum` 后打印 SHA-256 摘要并完成安装。摘要来自归档对应的 `.sha256` 文件。
+4. `vfox install scala@3.5.0` 同样打印摘要并完成安装。该发行版将两个归档的摘要列在 `sha256sum.txt` 中。
+5. `vfox install scala@2.13.18` 打印 `Checksum is not provided` 并从 GitHub 安装。该发行版未发布上述两种校验和文件。
 6. 在已运行 `vfox activate` 的 shell 中执行 `vfox use --global scala@3.10.1`，再执行 `vfox env`，之后 `scala -version` 报告 3.10.1。这是用户 shell 所走的路径。在 Linux 上 shell 为 bash；在 Windows 上为 PowerShell。
 7. 对三个版本中的每一个，`vfox exec scala@<version> -- scalac -version` 以及用 `scalac` 编译、用 `scala` 运行的一个小程序，都会打印其输出。
 

@@ -48,7 +48,7 @@ vfox 加载 `metadata.lua`，在命令需要时调用对应的钩子，并把 `P
 
 `lib/util.lua` 决定版本从哪里获取。表格与理由见 [versions.md](versions.md)。简而言之，Scala 3 以及 2.11 及以后的版本从 GitHub 获取，更早的发行版则由各版本的下载页指明归档：在 scala-lang.org 上，2.10.5 至 2.10.7 在 GitHub 上。`util.source_of` 是做出这一选择的唯一位置；其他函数采用它的结果。
 
-校验和来自 GitHub 下载文件旁边的 `.sha256` 文件（如果存在）。`util.parse_sha256` 只接受 64 位的 SHA-256，其他内容一律忽略。
+`util.github_sha256` 先读取 GitHub 归档对应的 `.sha256` 文件。若未读到摘要，插件再读取同一发行版的 `sha256sum.txt`。匹配的行必须包含 64 个十六进制字符组成的摘要，且路径的最后一段必须与归档文件名完全一致。例如，Windows 使用 `dist/target/scala3-3.3.9.zip` 这一行，而不是首行的 `.tar.gz`。
 
 ## 检测已安装的 Scala
 

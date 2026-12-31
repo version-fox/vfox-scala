@@ -31,7 +31,9 @@ The archive releases do not follow one naming pattern (`scala-2.7.0-final.tar.gz
 
 ## Checksums
 
-vfox checks a download against a SHA-256 digest when the plugin gives it one. For a GitHub release the plugin looks for a `.sha256` file next to the download, which Scala publishes for some releases (3.10.1 has one, 3.5.0 does not). Without one vfox prints:
+For a GitHub release the plugin first looks for the archive's own `.sha256` file (as in 3.10.1). If it cannot read a digest there, it looks up the archive by file name in the same release's `sha256sum.txt`. Scala 3.0.0 through 3.5.2, including 3.3.9 LTS, publish the `.tar.gz` and `.zip` digests together in this file.
+
+vfox verifies the download against the matching SHA-256 digest. If neither file provides one (as in 2.13.18), vfox prints:
 
 ```text
 WARNING: Checksum is not provided, skip verify...

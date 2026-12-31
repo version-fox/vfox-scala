@@ -165,7 +165,7 @@ function util.archive_url(version, windows)
 end
 
 --- Returns the address to download a version from, and whether that address is
---- on GitHub, where a `.sha256` file may sit next to the download.
+--- on GitHub, where the release may provide a checksum.
 --- @param version string
 --- @param windows boolean
 --- @return string url
@@ -186,17 +186,37 @@ function util.parse_sha256(text)
     return digest:lower()
 end
 
---- Returns the SHA-256 digest published next to a GitHub download, or nil.
---- Scala does not publish one for every release. Without one vfox warns and
---- installs, so a missing or unreadable file is not an error here.
---- @param url string The download address
---- @return string|nil
-function util.github_sha256(url)
-    local resp, err = http.get({ url = url .. ".sha256" })
+local function read_checksum_file(url)
+    local resp, err = http.get({ url = url })
     if err ~= nil or resp == nil or resp.status_code ~= 200 then
         return nil
     end
-    return util.parse_sha256(resp.body)
+    return resp.body
+end
+
+--- Returns the SHA-256 digest of a GitHub download, or nil if neither file
+--- provides one. Without a digest vfox warns and installs as before.
+--- @param url string The download address
+--- @return string|nil
+function util.github_sha256(url)
+    local digest = util.parse_sha256(read_checksum_file(url .. ".sha256"))
+    if digest then
+        return digest
+    end
+
+    -- Earlier Scala 3 releases list both archives under dist/target/ in one file.
+    local dir, name = url:match("^(.*/)([^/]+)$")
+    if not dir then
+        return nil
+    end
+    local sums = read_checksum_file(dir .. "sha256sum.txt") or ""
+    for line in sums:gmatch("[^\r\n]+") do
+        local hash, path = line:match("^%s*(%x+)%s+%*?(%S+)%s*$")
+        if hash and #hash == 64 and path:match("[^/]+$") == name then
+            return hash:lower()
+        end
+    end
+    return nil
 end
 
 return util

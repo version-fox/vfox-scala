@@ -24,9 +24,8 @@ local function unavailable(version)
 end
 
 --- Returns some pre-installed information, such as version number, download address, local files, etc.
---- If checksum is provided, vfox will automatically check it for you. A GitHub
---- download is checked against the `.sha256` file next to it where Scala has
---- published one.
+--- vfox verifies GitHub downloads against the archive's `.sha256` file or
+--- the matching entry in the release's `sha256sum.txt`, when available.
 --- ctx.version is the version the user typed.
 --- @param ctx table
 --- @return table Version information

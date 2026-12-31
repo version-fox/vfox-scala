@@ -19,8 +19,16 @@ local SCALA3 = "https://github.com/scala/scala3/releases/download/"
 local SCALA2 = "https://github.com/scala/scala/releases/download/v"
 local PAGES = "https://www.scala-lang.org/download/"
 
+-- The two entries in the Scala 3.3.9 release's sha256sum.txt on 2026-12-31.
+local TAR_SHA256 = "ba96214801ea01b0d0aee45f00c94d3f61ed40d0f2aa748aff11c7f136737d7c"
+local ZIP_SHA256 = "3ca496561250f088e0894c5a160777a940370ed8f8f58a55ace79716248d2194"
+
 -- The answers of the hosts, keyed by address. Anything else is a 404.
 local routes = {
+    [SCALA3 .. "3.3.9/sha256sum.txt"] = {
+        status_code = 200,
+        body = TAR_SHA256 .. "  dist/target/scala3-3.3.9.tar.gz\n" .. ZIP_SHA256 .. "  dist/target/scala3-3.3.9.zip\n",
+    },
     [SCALA3 .. "3.10.1/scala3-3.10.1.tar.gz.sha256"] = {
         status_code = 200,
         body = DIGEST:upper() .. "  scala3-3.10.1.tar.gz\n",
@@ -58,7 +66,9 @@ local plugin = test.load({
     arch = "amd64",
     http = function(req)
         table.insert(requests, req.url)
-        if req.url:match("^https://github.com/.-/releases/download/") and not req.url:match("%.sha256$") then
+        if req.url:match("%.sha256$") or req.url:match("/sha256sum%.txt$") then
+            assert(req.method == "GET", "checksums must be read with GET: " .. tostring(req.method))
+        elseif req.url:match("^https://github.com/.-/releases/download/") then
             assert(req.method == "HEAD", "archive probe must use HEAD: " .. tostring(req.method))
         end
         if req.url == SCALA3 .. "3.11.1/scala3-3.11.1.tar.gz" then
@@ -120,16 +130,37 @@ routes[SCALA3 .. "3.12.1/scala3-3.12.1.tar.gz"] = { status_code = 403, body = "F
 expect_url("3.11.1", false, SCALA3 .. "3.11.1/scala3-3.11.1.tar.gz", "network error during probe")
 expect_url("3.12.1", false, SCALA3 .. "3.12.1/scala3-3.12.1.tar.gz", "forbidden probe")
 
--- Scala 3.0.0 is tar.gz on GitHub, like the later releases.
-local result = expect_url("3.0.0", false, SCALA3 .. "3.0.0/scala3-3.0.0.tar.gz", "Scala 3.0.0")
-assert(result.sha256 == nil, "no .sha256 file for 3.0.0, so no checksum")
+-- The same release lists separate checksums for Unix and Windows, not one digest for both.
+local result = expect_url("3.3.9", false, SCALA3 .. "3.3.9/scala3-3.3.9.tar.gz", "Scala 3.3.9 on Linux")
+assert(result.sha256 == TAR_SHA256, "expected the tar.gz digest from sha256sum.txt, got " .. tostring(result.sha256))
+result = expect_url("3.3.9", true, SCALA3 .. "3.3.9/scala3-3.3.9.zip", "Scala 3.3.9 on Windows")
+assert(result.sha256 == ZIP_SHA256, "expected the zip digest from the second line")
 
--- A published digest is passed on for vfox to check the download with.
+-- A binary-mode entry, uppercase hex and CRLF are valid too.
+local sums = SCALA3 .. "3.0.0/sha256sum.txt"
+routes[sums] = { status_code = 200, body = DIGEST:upper() .. " *scala3-3.0.0.tar.gz\r\n" }
+local archive = SCALA3 .. "3.0.0/scala3-3.0.0.tar.gz"
+result = expect_url("3.0.0", false, archive, "Scala 3.0.0")
+assert(result.sha256 == DIGEST, "binary entry in the checksum list")
+
+-- Do not accept partial file names, a short digest or a digest from an error response.
+routes[sums].body = DIGEST .. "  other-scala3-3.0.0.tar.gz\n" .. DIGEST:sub(2) .. "  scala3-3.0.0.tar.gz\n"
+result = expect_url("3.0.0", false, archive, "no matching checksum")
+assert(result.sha256 == nil, "no valid digest for this archive")
+routes[sums] = { status_code = 503, body = DIGEST .. "  scala3-3.0.0.tar.gz\n" }
+result = expect_url("3.0.0", false, archive, "unavailable checksum list")
+assert(result.sha256 == nil, "ignore an unsuccessful response")
+
+-- A valid per-archive checksum needs no request for the shared file.
+local before = #requests
 result = expect_url("3.10.1", false, SCALA3 .. "3.10.1/scala3-3.10.1.tar.gz", "Scala 3.10.1")
 assert(result.sha256 == DIGEST, "the published digest: " .. tostring(result.sha256))
+assert(#requests == before + 2 and requests[#requests] == result.url .. ".sha256", "only HEAD and the .sha256 GET")
 
 expect_url("3.0.0-RC1", false, SCALA3 .. "3.0.0-RC1/scala3-3.0.0-RC1.tar.gz", "Scala 3 candidate")
 expect_url("3.10.1", true, SCALA3 .. "3.10.1/scala3-3.10.1.zip", "Scala 3 on Windows")
+result = expect_url("2.13.18", false, SCALA2 .. "2.13.18/scala-2.13.18.tgz", "Scala 2 without checksums")
+assert(result.sha256 == nil, "neither checksum file is available")
 expect_url("2.13.14", false, SCALA2 .. "2.13.14/scala-2.13.14.tgz", "Scala 2.13 on Linux")
 expect_url("2.13.14", true, SCALA2 .. "2.13.14/scala-2.13.14.zip", "Scala 2.13 on Windows")
 
