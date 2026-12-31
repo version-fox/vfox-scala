@@ -6,6 +6,7 @@ What changed in each release, as a user notices it. GitHub's release pages list 
 
 ## Unreleased
 
+- Detection links the installed Scala directory under mise and asdf, not a moving alias, so switching the active version does not change a previously linked compiler.
 - `vfox install` now verifies Scala 3.0.0 through 3.5.2, including 3.3.9 LTS, using the matching archive's digest from the release's `sha256sum.txt`.
 - Partial versions such as `3.9` and `2.10`, and GitHub release downloads that return 404, now report that no matching release was found and suggest `vfox search scala`. GitHub downloads are checked with a HEAD request before installation.
 

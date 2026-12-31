@@ -11,6 +11,8 @@
 
 两个套件都是只使用标准库的 Go 程序，位于模块 `tests/e2e` 中。具体检查位于 `tests/e2e/common`，各平台包只决定 vfox 在哪里运行。CI 在 `ubuntu-latest` 上运行 Linux 套件，在 `windows-latest` 上运行 Windows 套件（即 **E2E** 工作流）。
 
+Linux 和 macOS 上的独立任务使用 vfox 1.1.1、mise 2026.12.22 和 Java 21 运行 `bash tests/e2e/mise_alias.sh`。脚本在临时用户目录中安装 Scala 3.3.4，让 vfox 链接该版本，然后将 mise 切换到 3.5.0，并检查已链接的编译器是否仍报告 3.3.4。
+
 ## 套件检查的内容
 
 每个套件有两组检查，两组共用同一套检查流程（`common.CheckInstallAndRun` 与 `common.CheckArchiveAndDetect`）。

@@ -11,6 +11,8 @@ The end-to-end suites run the real vfox 1.1.0 against this plugin, which is pack
 
 Both suites are Go programs with the standard library only, in the module `tests/e2e`. The checks themselves are in `tests/e2e/common`, and each platform package only decides where vfox runs. CI runs the Linux suite on `ubuntu-latest` and the Windows suite on `windows-latest` (the **E2E** workflow).
 
+On Linux and macOS, a separate job runs `bash tests/e2e/mise_alias.sh` with vfox 1.1.1, mise 2026.12.22 and Java 21. It installs Scala 3.3.4 into a temporary home, links it with vfox, then switches mise to 3.5.0 and checks that the linked compiler still reports 3.3.4.
+
 ## What the suites check
 
 Each suite has two groups, and the groups share one flow of checks (`common.CheckInstallAndRun` and `common.CheckArchiveAndDetect`).

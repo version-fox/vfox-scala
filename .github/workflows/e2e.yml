@@ -71,3 +71,44 @@ jobs:
           java-version: '21'
       - run: go test -v -timeout 55m -run TestE2E ./windows
         working-directory: tests/e2e
+
+  mise-alias:
+    if: github.repository == 'version-fox/vfox-scala'
+    name: Stable mise links (${{ matrix.os }})
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: jdx/mise-action@v5
+        with:
+          version: '2026.12.22'
+          install: false
+          cache: false
+          env: false
+          add_shims_to_path: false
+      - name: Install vfox 1.1.1
+        shell: bash
+        run: |
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64) platform=linux_x86_64; digest=d8a103937b0f883d1ea629da7554e5761b2f55445bb4eccdfebb31f1c1cde159 ;;
+            Darwin-arm64) platform=macos_aarch64; digest=69eb342c4cddddfd57c24f70e36da72eb42746e8419ba155e2499019198d35a9 ;;
+            Darwin-x86_64) platform=macos_x86_64; digest=4fd1fd30440296d77f65a590a001345e79ba83b4160c5bff01b73366d3295301 ;;
+            *) exit 1 ;;
+          esac
+          archive="vfox_1.1.1_$platform"
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/version-fox/vfox/releases/download/v1.1.1/$archive.tar.gz"
+          echo "$digest  $archive.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$archive.tar.gz" "$archive/vfox"
+          echo "$RUNNER_TEMP/$archive" >> "$GITHUB_PATH"
+      - name: A linked compiler survives mise switching versions
+        run: bash tests/e2e/mise_alias.sh

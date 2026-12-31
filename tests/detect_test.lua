@@ -26,6 +26,7 @@ local detect = require("detect_scala")
 local files = {}
 local dirs = {}
 local outputs = {}
+local links = {}
 
 local function norm(path)
     return (path or ""):gsub("\\", "/")
@@ -67,7 +68,15 @@ io.popen = function(cmd, mode)
         end
     else
         local dir = cmd:match("'([^']+)'") or cmd:match('"([^"]+)"')
-        output = table.concat(dirs[norm(dir)] or {}, "\n") .. "\n"
+        local root = norm(dir):gsub("/$", "")
+        local entries = {}
+        for _, name in ipairs(dirs[root] or {}) do
+            if cmd:find("ls -1F ", 1, true) then
+                name = name .. (links[root .. "/" .. name] and "@" or "/")
+            end
+            table.insert(entries, name)
+        end
+        output = table.concat(entries, "\n") .. "\n"
     end
     return {
         read = function(_, format)
@@ -86,6 +95,7 @@ local function reset()
     files = {}
     dirs = {}
     outputs = {}
+    links = {}
 end
 
 -- Makes a Scala home at home, with the launcher and the given jar names in lib.
@@ -149,6 +159,26 @@ assert(found[1].version == "3.5.0", "Scala 3 version from VERSION: " .. tostring
 assert(found[1].path == "/home/test/.sdkman/candidates/scala/3.5.0", "the first path of a version wins")
 assert(found[1].note == "installed by SDKMAN", "SDKMAN note: " .. tostring(found[1].note))
 cases = cases + 1
+
+-- Manager aliases may sort before a version directory and later change target.
+for _, root in ipairs({ "/home/test/.asdf/installs/scala", "/home/test/.local/share/mise/installs/scala" }) do
+    reset()
+    empty_roots()
+    for _, name in ipairs({ "3", "3.3", "3.3.4", "global", "latest" }) do
+        list(root, { name })
+        add_home(root .. "/" .. name, {})
+        files[root .. "/" .. name .. "/VERSION"] = "version:=3.3.4\n"
+        links[root .. "/" .. name] = name ~= "3.3.4"
+    end
+    -- Even a version-looking link is not a stable installation.
+    list(root, { "2.13.12" })
+    add_home(root .. "/2.13.12", {})
+    links[root .. "/2.13.12"] = true
+    found = plugin:Detect({})
+    assert(#found == 1, "only physical installations should be offered under " .. root)
+    assert(found[1].path == root .. "/3.3.4", "expected the stable version directory, got " .. found[1].path)
+    cases = cases + 1
+end
 
 -- Unversioned Scala 2 jars: the folder name gives the version.
 reset()

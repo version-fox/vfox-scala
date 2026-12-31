@@ -28,6 +28,7 @@ local plugin = test.load({
 local files = {}
 local dirs = {}
 local outputs = {}
+local links = {}
 
 local function norm(path)
     return (path or ""):gsub("\\", "/")
@@ -62,7 +63,13 @@ io.popen = function(cmd, mode)
     else
         assert(cmd:find("dir /b", 1, true), "listings use dir /b: " .. cmd)
         local dir = cmd:match('"([^"]+)"')
-        output = table.concat(dirs[norm(dir)] or {}, "\r\n") .. "\r\n"
+        local entries = {}
+        for _, name in ipairs(dirs[norm(dir)] or {}) do
+            if not (cmd:find("/ad-l", 1, true) and links[norm(dir) .. "/" .. name]) then
+                table.insert(entries, name)
+            end
+        end
+        output = table.concat(entries, "\r\n") .. "\r\n"
     end
     return {
         read = function(_, format)
@@ -132,6 +139,24 @@ local scoop = by_version["3.5.0"]
 assert(scoop ~= nil, "Scoop's 3.5.0 is found")
 assert(scoop.path == "C:\\Users\\John Doe\\scoop\\apps\\scala\\3.5.0", "Scoop path: " .. tostring(scoop.path))
 assert(scoop.note == "installed by Scoop", "Scoop note: " .. tostring(scoop.note))
+cases = cases + 1
+
+-- Junctions and symbolic links under a manager may move independently of vfox.
+local root = "C:\\Users\\John Doe\\.asdf\\installs\\scala"
+dirs[norm(root)] = { "3", "3.3.4" }
+for _, name in ipairs(dirs[norm(root)]) do
+    add_home(root .. "\\" .. name, { "scala3-library_3-3.3.4.jar" })
+end
+links[norm(root) .. "/3"] = true
+found = plugin:Detect({})
+assert(#found == 4, "three existing installations plus the asdf version")
+local asdf
+for _, item in ipairs(found) do
+    if item.version == "3.3.4" then
+        asdf = item
+    end
+end
+assert(asdf and asdf.path == root .. "\\3.3.4", "asdf should keep its real version directory")
 cases = cases + 1
 
 print("PASS: " .. cases .. " Detect Windows cases")

@@ -56,16 +56,22 @@ end
 --- With dirs_only on Windows, only the subdirectories are listed. The output is
 --- read whole and split into lines, because vfox's io.popen on Windows returns a
 --- handle with read and close only, and no lines method.
+--- With real_dirs_only, exclude aliases under a version manager's installs root.
 --- @param dir string
 --- @param dirs_only boolean
+--- @param real_dirs_only boolean|nil
 --- @return table
-function detect.list_entries(dir, dirs_only)
+function detect.list_entries(dir, dirs_only, real_dirs_only)
     if dir == nil or dir == "" then
         return {}
     end
     local cmd
     if is_windows() then
-        cmd = "dir /b " .. (dirs_only and "/ad " or "") .. shell_quote(dir) .. " 2>nul"
+        local flags = real_dirs_only and "/ad-l " or (dirs_only and "/ad " or "")
+        cmd = "dir /b " .. flags .. shell_quote(dir) .. " 2>nul"
+    elseif real_dirs_only then
+        -- POSIX ls marks physical directories with / and symbolic links with @.
+        cmd = "ls -1F " .. shell_quote(detect.join(dir, "")) .. " 2>/dev/null"
     else
         cmd = "ls -1 " .. shell_quote(dir) .. " 2>/dev/null"
     end
@@ -79,6 +85,9 @@ function detect.list_entries(dir, dirs_only)
     -- Lines from `dir /b` end in CR LF; both characters separate the entries.
     for line in output:gmatch("[^\r\n]+") do
         line = trim(line)
+        if real_dirs_only and not is_windows() then
+            line = line:match("^(.*)/$") or ""
+        end
         if line ~= "" and line ~= "." and line ~= ".." then
             table.insert(result, detect.join(dir, line))
         end
@@ -87,8 +96,8 @@ function detect.list_entries(dir, dirs_only)
 end
 
 --- Lists the subdirectories of dir as full paths, or {}.
-function detect.list_children(dir)
-    return detect.list_entries(dir, true)
+function detect.list_children(dir, real_dirs_only)
+    return detect.list_entries(dir, true, real_dirs_only)
 end
 
 --- Whether a file or a directory exists at path.
@@ -196,7 +205,7 @@ end
 
 --- The roots to scan, each {path, note, mode}. mode `home` means the root is
 --- a Scala home itself; `entries` means each of its subdirectories may be one;
---- `scala-entries` means the same for those whose name mentions Scala.
+--- `real-dirs` excludes links, and `scala-entries` scans names mentioning Scala.
 --- @return table
 function detect.candidate_roots()
     local roots = {}
@@ -221,8 +230,8 @@ function detect.candidate_roots()
 
     if is_windows() then
         local userprofile = os.getenv("USERPROFILE") or ""
-        add(child(userprofile, ".asdf", "installs", "scala"), "installed by asdf", "entries")
-        add(child(userprofile, ".local", "share", "mise", "installs", "scala"), "installed by mise", "entries")
+        add(child(userprofile, ".asdf", "installs", "scala"), "installed by asdf", "real-dirs")
+        add(child(userprofile, ".local", "share", "mise", "installs", "scala"), "installed by mise", "real-dirs")
         -- Scoop keeps one folder per version beside `current`.
         add(child(userprofile, "scoop", "apps", "scala"), "installed by Scoop", "entries")
         add(os.getenv("ProgramFiles") or "C:\\Program Files", "system Scala", "scala-entries")
@@ -232,8 +241,8 @@ function detect.candidate_roots()
 
     local home = os.getenv("HOME") or ""
     add(child(home, ".sdkman", "candidates", "scala"), "installed by SDKMAN", "entries")
-    add(child(home, ".asdf", "installs", "scala"), "installed by asdf", "entries")
-    add(child(home, ".local", "share", "mise", "installs", "scala"), "installed by mise", "entries")
+    add(child(home, ".asdf", "installs", "scala"), "installed by asdf", "real-dirs")
+    add(child(home, ".local", "share", "mise", "installs", "scala"), "installed by mise", "real-dirs")
     add("/opt/homebrew/opt", "installed by Homebrew", "scala-entries")
     add("/usr/local/opt", "installed by Homebrew", "scala-entries")
     add("/home/linuxbrew/.linuxbrew/opt", "installed by Homebrew", "scala-entries")
@@ -270,8 +279,8 @@ function detect.find_all()
                     add_home(home, root.note, root.path)
                 end
             else
-                for _, entry in ipairs(detect.list_children(root.path)) do
-                    local wanted = root.mode == "entries" or lower(basename(entry)):find("scala", 1, true) ~= nil
+                for _, entry in ipairs(detect.list_children(root.path, root.mode == "real-dirs")) do
+                    local wanted = root.mode ~= "scala-entries" or lower(basename(entry)):find("scala", 1, true) ~= nil
                     local home = wanted and detect.scala_home(entry)
                     if home then
                         add_home(home, root.note, entry)
