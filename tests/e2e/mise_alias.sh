@@ -31,7 +31,8 @@ vfox add --source "$work/plugin.zip" scala
 mise use -g scala@3.3.4
 installs="$MISE_DATA_DIR/installs/scala"
 test "$installs/3" -ef "$installs/3.3.4"
-vfox link --detect -y scala
+# Also cover a hand-set SCALA_HOME that names the moving alias.
+SCALA_HOME="$installs/3" vfox link --detect -y scala
 mise use -g scala@3.5.0
 test "$installs/3" -ef "$installs/3.5.0"
 

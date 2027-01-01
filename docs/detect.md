@@ -17,7 +17,7 @@ vfox exec scala@2.12.20 -- scala -version
 
 ## Where it looks
 
-The folders directly under each root are checked, and `SCALA_HOME` is checked as a home itself. A folder is a Scala only if it is a Scala home (see below).
+The folders directly under each root are checked, and `SCALA_HOME` is checked as a home itself. A folder is a Scala only if it is a Scala home (see below). Entries under the asdf and mise roots and `SCALA_HOME` are resolved to their physical directories before linking. This follows symlinks and Windows junctions to stable paths, including installations added with `mise link`; an unresolved link is left out.
 
 | Platform | Root | What it covers |
 | --- | --- | --- |

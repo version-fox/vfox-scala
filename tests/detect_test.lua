@@ -27,6 +27,14 @@ local files = {}
 local dirs = {}
 local outputs = {}
 local links = {}
+local scala_home
+local getenv = os.getenv
+os.getenv = function(name)
+    if name == "SCALA_HOME" then
+        return scala_home
+    end
+    return getenv(name)
+end
 
 local function norm(path)
     return (path or ""):gsub("\\", "/")
@@ -66,17 +74,15 @@ io.popen = function(cmd, mode)
                 output = text
             end
         end
+    elseif cmd:find("cd -P", 1, true) then
+        local path = cmd:match("'([^']+)'")
+        if links[path] ~= false then
+            output = (links[path] or path) .. "\n"
+        end
     else
         local dir = cmd:match("'([^']+)'") or cmd:match('"([^"]+)"')
         local root = norm(dir):gsub("/$", "")
-        local entries = {}
-        for _, name in ipairs(dirs[root] or {}) do
-            if cmd:find("ls -1F ", 1, true) then
-                name = name .. (links[root .. "/" .. name] and "@" or "/")
-            end
-            table.insert(entries, name)
-        end
-        output = table.concat(entries, "\n") .. "\n"
+        output = table.concat(dirs[root] or {}, "\n") .. "\n"
     end
     return {
         read = function(_, format)
@@ -96,6 +102,7 @@ local function reset()
     dirs = {}
     outputs = {}
     links = {}
+    scala_home = nil
 end
 
 -- Makes a Scala home at home, with the launcher and the given jar names in lib.
@@ -164,19 +171,29 @@ cases = cases + 1
 for _, root in ipairs({ "/home/test/.asdf/installs/scala", "/home/test/.local/share/mise/installs/scala" }) do
     reset()
     empty_roots()
+    local stable = root .. "/3.3.4"
+    local external = "/srv/scala custom/2.13.13"
     for _, name in ipairs({ "3", "3.3", "3.3.4", "global", "latest" }) do
         list(root, { name })
         add_home(root .. "/" .. name, {})
         files[root .. "/" .. name .. "/VERSION"] = "version:=3.3.4\n"
-        links[root .. "/" .. name] = name ~= "3.3.4"
+        if name ~= "3.3.4" then
+            links[root .. "/" .. name] = stable
+        end
     end
-    -- Even a version-looking link is not a stable installation.
-    list(root, { "2.13.12" })
-    add_home(root .. "/2.13.12", {})
-    links[root .. "/2.13.12"] = true
+    -- The environment variable is another route to the moving alias.
+    scala_home = root .. "/3.3"
+    list(root, { "2.13", "broken", "private" })
+    add_home(external, { "scala-library-2.13.13.jar" })
+    add_home(root .. "/2.13", { "scala-library-2.13.13.jar" })
+    links[root .. "/2.13"] = external
+    links[root .. "/broken"] = false
+    links[root .. "/private"] = "/home/test/.vfox/cache/scala/3.6.0"
+    add_home(links[root .. "/private"], { "scala3-library_3-3.6.0.jar" })
     found = plugin:Detect({})
-    assert(#found == 1, "only physical installations should be offered under " .. root)
-    assert(found[1].path == root .. "/3.3.4", "expected the stable version directory, got " .. found[1].path)
+    assert(#found == 2, "stable installations and explicit external links under " .. root)
+    assert(found[1].path == external, "expected the physical external link target")
+    assert(found[2].path == stable, "expected the stable version directory, got " .. found[2].path)
     cases = cases + 1
 end
 
