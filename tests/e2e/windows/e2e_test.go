@@ -195,6 +195,18 @@ func TestE2E(t *testing.T) {
 	}
 	vfoxExe := installVfox(t, base)
 
+	t.Run("volume mount and junction", func(t *testing.T) {
+		if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+			t.Skip("volume-mount fixture requires a disposable hosted runner")
+		}
+		s := newSession(t, base, "mounted detect", vfoxExe, zip)
+		script := filepath.Join(root, "tests", "e2e", "windows", "detect_mount.ps1")
+		out, err := s.Run(s.work, "powershell.exe", "-NoProfile", "-NonInteractive", "-File", script, s.vfox, zip, s.work)
+		if err != nil {
+			t.Fatalf("mounted Scala detection: %v\n%s", err, out)
+		}
+	})
+
 	t.Run("install and run", func(t *testing.T) {
 		s := newSession(t, base, "install", vfoxExe, zip)
 		out, err := s.Vfox("--version")

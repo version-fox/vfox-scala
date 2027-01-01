@@ -28,6 +28,19 @@ mkdir -p "$HOME"
 python3 -m zipfile -c "$work/plugin.zip" metadata.lua hooks lib LICENSE README.md
 cd "$work"
 vfox add --source "$work/plugin.zip" scala
+# A Scala 2 distribution can have unversioned jars, a versionless directory,
+# and no working Java. The full mise entry name is still a usable version.
+external="$work/external scala"
+mkdir -p "$external/bin" "$external/lib"
+touch "$external/lib/scala-library.jar" "$external/lib/scala-compiler.jar"
+printf '#!/bin/sh\nexit 127\n' > "$external/bin/scala"
+chmod +x "$external/bin/scala"
+mise link scala@2.13.18 "$external"
+linked=$(vfox link --detect -y scala)
+printf '%s\n' "$linked"
+# macOS may resolve a temporary directory through /private.
+grep -F "Linked scala@2.13.18 -> $(cd "$external" && pwd -P)" <<< "$linked"
+
 mise use -g scala@3.3.4
 installs="$MISE_DATA_DIR/installs/scala"
 test "$installs/3" -ef "$installs/3.3.4"

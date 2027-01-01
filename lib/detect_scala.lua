@@ -125,6 +125,9 @@ function detect.canonical_dir(dir)
             .. "if(!$item.PSIsContainer){return};"
             .. "if($item.LinkType -in 'Junction','SymbolicLink'){"
             .. "$target=$item.Target | Select-Object -First 1;if(!$target){return};"
+            -- A volume mount is also a Junction; its GUID identifies a volume,
+            -- not a directory to resolve relative to the mount's parent.
+            .. [[if($item.LinkType -eq 'Junction' -and $target -match '^(?:\\\\\?\\|\\\?\?\\)?Volume\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}\\?$'){continue};]]
             .. "if(![IO.Path]::IsPathRooted($target)){$target=Join-Path $item.Parent.FullName $target};"
             .. "for($j=$i+1;$j -lt $parts.Length;$j++){"
             .. "if($parts[$j]){$target=Join-Path $target $parts[$j]}};"
@@ -233,16 +236,19 @@ local function version_from_launcher(home)
 end
 
 --- Returns the version of a Scala home, named the way `vfox install` names it,
---- or nil. dir is the folder that was scanned, which may name the version.
+--- or nil. Prefer the physical directory names, then the scanned entry name.
 --- @param home string
 --- @param dir string|nil
+--- @param entry? string
 --- @return string|nil
-function detect.version_for(home, dir)
+function detect.version_for(home, dir, entry)
     local version = version_from_file(home) or version_from_jars(home)
     if version then
         return version
     end
-    version = version_from_name(basename(dir or home)) or version_from_name(basename(home))
+    version = version_from_name(basename(dir or home))
+        or version_from_name(basename(home))
+        or (entry and version_from_name(basename(entry)))
     if version then
         return version
     end
@@ -312,13 +318,13 @@ function detect.find_all()
     local found = {}
     local seen_paths = {}
 
-    local function add_home(home, note, dir)
+    local function add_home(home, note, dir, entry)
         if seen_paths[home] or is_vfox_managed(home) then
             return
         end
-        seen_paths[home] = true
-        local version = detect.version_for(home, dir)
+        local version = detect.version_for(home, dir, entry)
         if version then
+            seen_paths[home] = true
             table.insert(found, { version = version, path = home, note = note })
         end
     end
@@ -329,7 +335,7 @@ function detect.find_all()
                 local path = detect.canonical_dir(root.path)
                 local home = path and detect.scala_home(path)
                 if home then
-                    add_home(home, root.note, path)
+                    add_home(home, root.note, path, root.path)
                 end
             else
                 for _, entry in ipairs(detect.list_children(root.path)) do
@@ -340,7 +346,7 @@ function detect.find_all()
                     end
                     local home = wanted and path and detect.scala_home(path)
                     if home then
-                        add_home(home, root.note, path)
+                        add_home(home, root.note, path, entry)
                     end
                 end
             end

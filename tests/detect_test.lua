@@ -197,6 +197,31 @@ for _, root in ipairs({ "/home/test/.asdf/installs/scala", "/home/test/.local/sh
     cases = cases + 1
 end
 
+-- A manager entry can be the only version hint when an external Scala 2
+-- distribution has no Java. SCALA_HOME and the short alias are scanned first;
+-- neither should hide the later entry that names the full version.
+reset()
+empty_roots()
+local manager = "/home/test/.local/share/mise/installs/scala"
+local external = "/srv/external scala"
+scala_home = external
+add_home(external, { "scala-library.jar", "scala-compiler.jar" })
+list(manager, { "2", "2.13.18" })
+links[manager .. "/2"] = external
+links[manager .. "/2.13.18"] = external
+found = plugin:Detect({})
+assert(#found == 1 and found[1].version == "2.13.18", "use the full manager entry name without Java")
+assert(found[1].path == external, "link the resolved directory, not the version hint")
+cases = cases + 1
+
+-- A version in the physical directory still wins over a different entry name.
+local named = "/srv/scala-2.13.17"
+add_home(named, { "scala-library.jar" })
+links[manager .. "/2.13.18"] = named
+found = plugin:Detect({})
+assert(#found == 1 and found[1].version == "2.13.17" and found[1].path == named)
+cases = cases + 1
+
 -- Unversioned Scala 2 jars: the folder name gives the version.
 reset()
 empty_roots()
