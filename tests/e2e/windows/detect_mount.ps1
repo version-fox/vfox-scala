@@ -19,6 +19,8 @@ $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This fixture is for a GitHub-hosted Windows runner only.'
 }
+# Go's temporary path may use an 8.3 name; vfox reports long paths.
+$Work = [IO.Path]::GetFullPath($Work)
 & $Vfox add --source $Plugin scala
 if ($LASTEXITCODE -ne 0) { throw 'Could not install the test plugin' }
 

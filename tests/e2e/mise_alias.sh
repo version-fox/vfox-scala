@@ -38,6 +38,8 @@ chmod +x "$external/bin/scala"
 mise link scala@2.13.18 "$external"
 linked=$(vfox link --detect -y scala)
 printf '%s\n' "$linked"
+# CI colors the linked name even when stdout is captured.
+linked=$(printf '%s\n' "$linked" | sed $'s/\x1b\\[[0-9;]*m//g')
 # macOS may resolve a temporary directory through /private.
 grep -F "Linked scala@2.13.18 -> $(cd "$external" && pwd -P)" <<< "$linked"
 
