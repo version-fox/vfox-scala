@@ -17,7 +17,7 @@ vfox exec scala@2.12.20 -- scala -version
 
 ## Where it looks
 
-The folders directly under each root are checked, and `SCALA_HOME` is checked as a home itself. A folder is a Scala only if it is a Scala home (see below).
+The folders directly under each root are checked, and `SCALA_HOME` is checked as a home itself. A folder is a Scala only if it is a Scala home (see below). Entries under the asdf and mise roots and `SCALA_HOME` are resolved to their physical directories before linking. This follows symlinks and Windows junctions to stable paths, including installations added with `mise link`; an unresolved link is left out. A Windows volume mounted at a folder keeps that folder path.
 
 | Platform | Root | What it covers |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ The version is taken from the first of these that gives one:
 
 1. The `VERSION` file of a Scala 3 distribution, which holds the line `version:=3.5.0`.
 2. The jar names in `lib`: `scala3-library_3-<version>.jar`, then `scala-library-<version>.jar`. Scala 3 also ships a Scala 2 library, so its own runtime is preferred.
-3. The name of the folder, when it is a full version: `scala-2.13.18`, `scala3-3.5.0` or `2.13.18`. A name with only a major and minor number, such as Debian's `scala-2.12`, is not enough.
+3. The name of the folder, when it is a full version: `scala-2.13.18`, `scala3-3.5.0` or `2.13.18`. If the physical directory names give no version, the original entry name is checked next. A name with only a major and minor number, such as Debian's `scala-2.12`, is not enough.
 4. The output of `scala -version`, which needs a Java runtime. Scala 2 prints `Scala code runner version 2.13.18`, and Scala 3 prints `Scala version (default): 3.5.0`.
 
 A Scala with none of these is not reported. A Scala 2 distribution keeps its jars unversioned, so the folder name or the launcher decides for it.

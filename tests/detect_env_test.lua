@@ -52,6 +52,8 @@ io.popen = function(cmd, mode)
     local output = ""
     if cmd:find(" -version", 1, true) then
         output = "Scala code runner version 3.4.2 -- Copyright\n"
+    elseif cmd:find("cd -P", 1, true) then
+        output = cmd:match("'([^']+)'") .. "\n"
     else
         local dir = cmd:match("'([^']+)'") or cmd:match('"([^"]+)"')
         output = table.concat(dirs[norm(dir)] or {}, "\n") .. "\n"

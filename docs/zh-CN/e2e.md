@@ -9,11 +9,13 @@
 | `tests/e2e/linux` | Docker 容器，由 `tests/e2e/linux/Dockerfile` 构建的镜像启动 | 每组检查使用一个新容器，结束后删除 |
 | `tests/e2e/windows` | Windows 机器的主机，使用其发行版中的 `vfox.exe` | 每组检查使用一个新的 `VFOX_HOME` 与文件夹，位于临时文件夹之下 |
 
-两个套件都是只使用标准库的 Go 程序，位于模块 `tests/e2e` 中。具体检查位于 `tests/e2e/common`，各平台包只决定 vfox 在哪里运行。CI 在 `ubuntu-latest` 上运行 Linux 套件，在 `windows-latest` 上运行 Windows 套件（即 **E2E** 工作流）。
+两个套件都是只使用标准库的 Go 程序，位于模块 `tests/e2e` 中。两组共用检查位于 `tests/e2e/common`；Windows 专有的检查位于 `tests/e2e/windows`。CI 在 `ubuntu-latest` 上运行 Linux 套件，在 `windows-latest` 上运行 Windows 套件（即 **E2E** 工作流）。
+
+Linux 和 macOS 上的独立任务使用 vfox 1.1.1、mise 2026.12.22 和 Java 21 运行 `bash tests/e2e/mise_alias.sh`。脚本在临时用户目录中安装 Scala 3.3.4，让 vfox 链接该版本，然后将 mise 切换到 3.5.0，并检查已链接的编译器是否仍报告 3.3.4。
 
 ## 套件检查的内容
 
-每个套件有两组检查，两组共用同一套检查流程（`common.CheckInstallAndRun` 与 `common.CheckArchiveAndDetect`）。
+两个套件都运行两组共用检查：`common.CheckInstallAndRun` 与 `common.CheckArchiveAndDetect`。
 
 **安装与运行**先从 zip 添加插件，然后：
 
@@ -31,6 +33,8 @@
 2. 一个 Scala 2.12.20 被放在 vfox 之外的文件夹中：Linux 上为 `/opt/scala-system`，Windows 上为 `ProgramFiles` 下的 `scala-system`。`vfox link --detect scala --yes` 必须找到它，将其命名为 `2.12.20` 并报告该文件夹；之后 `vfox exec scala@2.12.20 -- scala -version` 必须能够运行它。
 
 第二组所用的 Scala 2.12.20 从 GitHub 下载，并按 `tests/e2e/common/common.go` 中固定的 SHA-256 校验。GitHub 的 API 没有为该发行版的资产提供摘要，因此固定的值是根据资产计算的，并与 scala-lang.org 提供的副本一致。下载内容一旦变化，套件即失败。它是测试夹具，不是 vfox 的下载。vfox 本身的发行版则按 GitHub 为其资产发布的摘要固定，见 `tests/e2e/common/common.go` 与 Test Plugin 工作流。
+
+**卷挂载点与目录联接**是 `tests/e2e/windows` 中的第三组检查，仅在 GitHub 托管的 Windows 运行器上运行，其他环境会跳过。它验证探测过程会保留挂载点中的 Scala 路径，并能沿相对目录符号链接和目录联接找到外部安装目录。
 
 ## 运行 Linux 套件
 

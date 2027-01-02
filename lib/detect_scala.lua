@@ -65,7 +65,8 @@ function detect.list_entries(dir, dirs_only)
     end
     local cmd
     if is_windows() then
-        cmd = "dir /b " .. (dirs_only and "/ad " or "") .. shell_quote(dir) .. " 2>nul"
+        local flags = dirs_only and "/ad " or ""
+        cmd = "dir /b " .. flags .. shell_quote(dir) .. " 2>nul"
     else
         cmd = "ls -1 " .. shell_quote(dir) .. " 2>/dev/null"
     end
@@ -89,6 +90,69 @@ end
 --- Lists the subdirectories of dir as full paths, or {}.
 function detect.list_children(dir)
     return detect.list_entries(dir, true)
+end
+
+--- Resolve a directory before linking it, not merely the name of its alias.
+--- The Windows shell has no realpath command. Ask the system PowerShell to
+--- walk each component, following junctions and symlinks including ancestors.
+--- Encode the input as UTF-8 bytes: cmd and PowerShell must never parse a
+--- user-supplied path as script text.
+--- @param dir string
+--- @return string|nil
+function detect.canonical_dir(dir)
+    local cmd
+    if is_windows() then
+        local root = os.getenv("SystemRoot")
+        if type(root) ~= "string" or not root:match("^%a:[/\\]") or root:find('[%%"%c!]') then
+            return nil
+        end
+        local powershell = shell_quote(root:gsub("[/\\]+$", "") .. [[\System32\WindowsPowerShell\v1.0\powershell.exe]])
+        local bytes = {}
+        for i = 1, #dir do
+            table.insert(bytes, tostring(dir:byte(i)))
+        end
+        local script = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new();"
+            .. "$ErrorActionPreference='Stop';try {"
+            .. "$p=[Text.Encoding]::UTF8.GetString([byte[]]("
+            .. table.concat(bytes, ",")
+            .. "));$p=[IO.Path]::GetFullPath($p);"
+            .. "for($n=0;$n -lt 40;$n++){"
+            .. "$root=[IO.Path]::GetPathRoot($p);$current=$root;"
+            .. "$parts=$p.Substring($root.Length).Split([char]92);$again=$false;"
+            .. "for($i=0;$i -lt $parts.Length;$i++){"
+            .. "if(!$parts[$i]){continue};$current=Join-Path $current $parts[$i];"
+            .. "$item=Get-Item -LiteralPath $current -Force;"
+            .. "if(!$item.PSIsContainer){return};"
+            .. "if($item.LinkType -in 'Junction','SymbolicLink'){"
+            .. "$target=$item.Target | Select-Object -First 1;if(!$target){return};"
+            -- A volume mount is also a Junction; its GUID identifies a volume,
+            -- not a directory to resolve relative to the mount's parent.
+            .. [[if($item.LinkType -eq 'Junction' -and $target -match '^(?:\\\\\?\\|\\\?\?\\)?Volume\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}\\?$'){continue};]]
+            .. "if(![IO.Path]::IsPathRooted($target)){$target=Join-Path $item.Parent.FullName $target};"
+            .. "for($j=$i+1;$j -lt $parts.Length;$j++){"
+            .. "if($parts[$j]){$target=Join-Path $target $parts[$j]}};"
+            .. "$p=[IO.Path]::GetFullPath($target);$again=$true;break}};"
+            .. "if(!$again){$current;return}}}catch{}"
+        cmd = "if exist "
+            .. powershell
+            .. " "
+            .. powershell
+            .. ' -NoProfile -NonInteractive -Command "'
+            .. script
+            .. '"'
+    else
+        cmd = "CDPATH= cd -P -- " .. shell_quote(dir) .. " 2>/dev/null && pwd -P"
+    end
+    local handle = io.popen(cmd, "r")
+    if not handle then
+        return nil
+    end
+    local result = (handle:read("*a") or ""):gsub("[\r\n]+$", "")
+    handle:close()
+    if result == "" then
+        return nil
+    end
+    return result
 end
 
 --- Whether a file or a directory exists at path.
@@ -172,16 +236,19 @@ local function version_from_launcher(home)
 end
 
 --- Returns the version of a Scala home, named the way `vfox install` names it,
---- or nil. dir is the folder that was scanned, which may name the version.
+--- or nil. Prefer the physical directory names, then the scanned entry name.
 --- @param home string
 --- @param dir string|nil
+--- @param entry? string
 --- @return string|nil
-function detect.version_for(home, dir)
+function detect.version_for(home, dir, entry)
     local version = version_from_file(home) or version_from_jars(home)
     if version then
         return version
     end
-    version = version_from_name(basename(dir or home)) or version_from_name(basename(home))
+    version = version_from_name(basename(dir or home))
+        or version_from_name(basename(home))
+        or (entry and version_from_name(basename(entry)))
     if version then
         return version
     end
@@ -196,7 +263,7 @@ end
 
 --- The roots to scan, each {path, note, mode}. mode `home` means the root is
 --- a Scala home itself; `entries` means each of its subdirectories may be one;
---- `scala-entries` means the same for those whose name mentions Scala.
+--- `resolve-dirs` resolves links, and `scala-entries` scans names mentioning Scala.
 --- @return table
 function detect.candidate_roots()
     local roots = {}
@@ -221,8 +288,8 @@ function detect.candidate_roots()
 
     if is_windows() then
         local userprofile = os.getenv("USERPROFILE") or ""
-        add(child(userprofile, ".asdf", "installs", "scala"), "installed by asdf", "entries")
-        add(child(userprofile, ".local", "share", "mise", "installs", "scala"), "installed by mise", "entries")
+        add(child(userprofile, ".asdf", "installs", "scala"), "installed by asdf", "resolve-dirs")
+        add(child(userprofile, ".local", "share", "mise", "installs", "scala"), "installed by mise", "resolve-dirs")
         -- Scoop keeps one folder per version beside `current`.
         add(child(userprofile, "scoop", "apps", "scala"), "installed by Scoop", "entries")
         add(os.getenv("ProgramFiles") or "C:\\Program Files", "system Scala", "scala-entries")
@@ -232,8 +299,8 @@ function detect.candidate_roots()
 
     local home = os.getenv("HOME") or ""
     add(child(home, ".sdkman", "candidates", "scala"), "installed by SDKMAN", "entries")
-    add(child(home, ".asdf", "installs", "scala"), "installed by asdf", "entries")
-    add(child(home, ".local", "share", "mise", "installs", "scala"), "installed by mise", "entries")
+    add(child(home, ".asdf", "installs", "scala"), "installed by asdf", "resolve-dirs")
+    add(child(home, ".local", "share", "mise", "installs", "scala"), "installed by mise", "resolve-dirs")
     add("/opt/homebrew/opt", "installed by Homebrew", "scala-entries")
     add("/usr/local/opt", "installed by Homebrew", "scala-entries")
     add("/home/linuxbrew/.linuxbrew/opt", "installed by Homebrew", "scala-entries")
@@ -251,13 +318,13 @@ function detect.find_all()
     local found = {}
     local seen_paths = {}
 
-    local function add_home(home, note, dir)
+    local function add_home(home, note, dir, entry)
         if seen_paths[home] or is_vfox_managed(home) then
             return
         end
-        seen_paths[home] = true
-        local version = detect.version_for(home, dir)
+        local version = detect.version_for(home, dir, entry)
         if version then
+            seen_paths[home] = true
             table.insert(found, { version = version, path = home, note = note })
         end
     end
@@ -265,16 +332,21 @@ function detect.find_all()
     for _, root in ipairs(detect.candidate_roots()) do
         if not is_vfox_managed(root.path) then
             if root.mode == "home" then
-                local home = detect.scala_home(root.path)
+                local path = detect.canonical_dir(root.path)
+                local home = path and detect.scala_home(path)
                 if home then
-                    add_home(home, root.note, root.path)
+                    add_home(home, root.note, path, root.path)
                 end
             else
                 for _, entry in ipairs(detect.list_children(root.path)) do
-                    local wanted = root.mode == "entries" or lower(basename(entry)):find("scala", 1, true) ~= nil
-                    local home = wanted and detect.scala_home(entry)
+                    local wanted = root.mode ~= "scala-entries" or lower(basename(entry)):find("scala", 1, true) ~= nil
+                    local path = entry
+                    if wanted and root.mode == "resolve-dirs" then
+                        path = detect.canonical_dir(entry)
+                    end
+                    local home = wanted and path and detect.scala_home(path)
                     if home then
-                        add_home(home, root.note, entry)
+                        add_home(home, root.note, path, entry)
                     end
                 end
             end

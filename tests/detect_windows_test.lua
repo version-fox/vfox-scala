@@ -28,6 +28,17 @@ local plugin = test.load({
 local files = {}
 local dirs = {}
 local outputs = {}
+local links = {}
+local scala_home
+local getenv = os.getenv
+os.getenv = function(name)
+    if name == "SCALA_HOME" then
+        return scala_home
+    elseif name == "SystemRoot" then
+        return [[C:\Windows]]
+    end
+    return getenv(name)
+end
 
 local function norm(path)
     return (path or ""):gsub("\\", "/")
@@ -58,6 +69,17 @@ io.popen = function(cmd, mode)
             if cmd:find(launcher, 1, true) then
                 output = text
             end
+        end
+    elseif cmd:find("UTF8.GetString", 1, true) then
+        assert(cmd:find([["C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"]], 1, true))
+        local bytes = cmd:match("UTF8%.GetString%(%[byte%[%]%]%(([%d,]+)%)%)")
+        assert(bytes, "expected encoded path")
+        local path = bytes:gsub("%d+,?", function(part)
+            return string.char(assert(tonumber(part:match("%d+"))))
+        end)
+        local target = links[norm(path)]
+        if target ~= false then
+            output = (target or path) .. "\r\n"
         end
     else
         assert(cmd:find("dir /b", 1, true), "listings use dir /b: " .. cmd)
@@ -133,5 +155,37 @@ assert(scoop ~= nil, "Scoop's 3.5.0 is found")
 assert(scoop.path == "C:\\Users\\John Doe\\scoop\\apps\\scala\\3.5.0", "Scoop path: " .. tostring(scoop.path))
 assert(scoop.note == "installed by Scoop", "Scoop note: " .. tostring(scoop.note))
 cases = cases + 1
+
+-- Test the same moving alias and external link on both manager roots.
+for _, root in ipairs({
+    [[C:\Users\John Doe\.asdf\installs\scala]],
+    [[C:\Users\John Doe\.local\share\mise\installs\scala]],
+}) do
+    dirs[norm(root)] = { "3", "3.3", "3.3.4", "2.13", "broken" }
+    local stable = root .. [[\3.3.4]]
+    local external = [[D:\Own Scala\2.13.13]]
+    for _, name in ipairs({ "3", "3.3", "3.3.4" }) do
+        local path = root .. "\\" .. name
+        add_home(path, { "scala3-library_3-3.3.4.jar" })
+        if name ~= "3.3.4" then
+            links[norm(path)] = stable
+        end
+    end
+    add_home(root .. [[\2.13]], { "scala-library-2.13.13.jar" })
+    add_home(external, { "scala-library-2.13.13.jar" })
+    links[norm(root) .. "/2.13"] = external
+    links[norm(root) .. "/broken"] = false
+    scala_home = root .. [[\3.3]]
+    found = plugin:Detect({})
+    assert(#found == 5, "three system/Scoop installations plus two manager installations")
+    local by_version = {}
+    for _, item in ipairs(found) do
+        by_version[item.version] = item
+    end
+    assert(by_version["3.3.4"].path == stable, "keep the real version directory")
+    assert(by_version["2.13.13"].path == external, "keep the external link target")
+    dirs[norm(root)] = {}
+    cases = cases + 1
+end
 
 print("PASS: " .. cases .. " Detect Windows cases")

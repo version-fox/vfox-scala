@@ -52,7 +52,7 @@ vfox 加载 `metadata.lua`，在命令需要时调用对应的钩子，并把 `P
 
 ## 检测已安装的 Scala
 
-`hooks/detect.lua` 把工作交给 `lib/detect_scala.lua`。它的根目录以及读取版本的顺序见 [detect.md](detect.md)。Windows 根目录使用 `dir /b` 列出内容，Unix 根目录使用 `ls -1`；只有在名称和 jar 都没有给出版本的主目录上，`io.popen` 才会运行 `scala -version`。
+`hooks/detect.lua` 把工作交给 `lib/detect_scala.lua`。它的根目录以及读取版本的顺序见 [detect.md](detect.md)。Windows 根目录使用 `dir /b` 列出内容，Unix 根目录使用 `ls -1`。检测主目录前会解析 asdf 和 mise 的条目以及 `SCALA_HOME`：Unix 使用 `cd -P` 和 `pwd -P`，Windows 使用系统 PowerShell 跟随目录联接和符号链接。无法解析的路径会被跳过。只有在名称和 jar 都没有给出版本的主目录上，`io.popen` 才会运行 `scala -version`。
 
 ## 测试
 

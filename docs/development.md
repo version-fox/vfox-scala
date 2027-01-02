@@ -52,7 +52,7 @@ A few contracts that cost time to find:
 
 ## Detecting installed Scala
 
-`hooks/detect.lua` hands the work to `lib/detect_scala.lua`. Its roots and the order in which it reads a version are in [detect.md](detect.md). The Windows roots use `dir /b` and the Unix roots use `ls -1`, and `io.popen` runs `scala -version` only for a home that the names and jars leave unversioned.
+`hooks/detect.lua` hands the work to `lib/detect_scala.lua`. Its roots and the order in which it reads a version are in [detect.md](detect.md). The Windows roots use `dir /b` and the Unix roots use `ls -1`. The asdf and mise entries and `SCALA_HOME` are resolved before detecting a home: Unix uses `cd -P` and `pwd -P`, and Windows uses system PowerShell to follow junctions and symbolic links. Paths that cannot be resolved are skipped. `io.popen` runs `scala -version` only for a home that the names and jars leave unversioned.
 
 ## Tests
 

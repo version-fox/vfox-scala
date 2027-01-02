@@ -9,11 +9,13 @@ The end-to-end suites run the real vfox 1.1.0 against this plugin, which is pack
 | `tests/e2e/linux` | Docker containers, from the image built from `tests/e2e/linux/Dockerfile` | one new container per group of checks, removed afterwards |
 | `tests/e2e/windows` | the host of a Windows machine, with `vfox.exe` from its release | one new `VFOX_HOME` and folders per group, under a temporary folder |
 
-Both suites are Go programs with the standard library only, in the module `tests/e2e`. The checks themselves are in `tests/e2e/common`, and each platform package only decides where vfox runs. CI runs the Linux suite on `ubuntu-latest` and the Windows suite on `windows-latest` (the **E2E** workflow).
+Both suites are Go programs with the standard library only, in the module `tests/e2e`. The two shared groups of checks are in `tests/e2e/common`; the Windows-specific group is in `tests/e2e/windows`. CI runs the Linux suite on `ubuntu-latest` and the Windows suite on `windows-latest` (the **E2E** workflow).
+
+On Linux and macOS, a separate job runs `bash tests/e2e/mise_alias.sh` with vfox 1.1.1, mise 2026.12.22 and Java 21. It installs Scala 3.3.4 into a temporary home, links it with vfox, then switches mise to 3.5.0 and checks that the linked compiler still reports 3.3.4.
 
 ## What the suites check
 
-Each suite has two groups, and the groups share one flow of checks (`common.CheckInstallAndRun` and `common.CheckArchiveAndDetect`).
+Both suites run two shared groups: `common.CheckInstallAndRun` and `common.CheckArchiveAndDetect`.
 
 **Install and run** adds the plugin from the zip, then:
 
@@ -31,6 +33,8 @@ Each suite has two groups, and the groups share one flow of checks (`common.Chec
 2. A Scala 2.12.20 is put in a folder outside vfox, `/opt/scala-system` on Linux and `scala-system` under `ProgramFiles` on Windows. `vfox link --detect scala --yes` must find it, name it `2.12.20` and report the folder, and `vfox exec scala@2.12.20 -- scala -version` must then run it.
 
 The Scala 2.12.20 of the second group is downloaded from GitHub and checked against a SHA-256 pinned in `tests/e2e/common/common.go`. GitHub's API gives no digest for that release's assets, so the pinned values were computed from the assets, and they match the copies that scala-lang.org serves. A changed download fails the suite. It is a fixture, not a vfox download. The vfox release itself is pinned to the digests that GitHub publishes for its assets, in `tests/e2e/common/common.go` and in the Test Plugin workflow.
+
+**Volume mount and junction** is a third group in `tests/e2e/windows`, skipped outside GitHub-hosted Windows runners. It checks that detection preserves a mounted Scala path and follows a relative directory symlink through a junction to the external installation.
 
 ## Running the Linux suite
 
